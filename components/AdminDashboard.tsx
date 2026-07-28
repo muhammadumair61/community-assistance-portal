@@ -5,6 +5,7 @@ import {
   FormEvent,
   Fragment,
   ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -40,6 +41,8 @@ export default function AdminDashboard() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [cityFilter, setCityFilter] = useState("All");
@@ -51,38 +54,48 @@ export default function AdminDashboard() {
     string | null
   >(null);
 
-  async function loadRequests() {
-    setError("");
+  const loadRequests = useCallback(
+    async (showRefreshingState = false) => {
+      if (showRefreshingState) {
+        setIsRefreshing(true);
+      }
 
-    const { data, error: loadError } = await supabase
-      .from("assistance_requests")
-      .select(
-        `
-        id,
-        created_at,
-        full_name,
-        phone,
-        street_address,
-        city,
-        state,
-        zip_code,
-        household_size,
-        category,
-        items_needed,
-        urgency,
-        picture_url,
-        status
-        `
-      )
-      .order("created_at", { ascending: false });
+      setError("");
 
-    if (loadError) {
-      setError(loadError.message);
-      return;
-    }
+      const { data, error: loadError } = await supabase
+        .from("assistance_requests")
+        .select(
+          `
+          id,
+          created_at,
+          full_name,
+          phone,
+          street_address,
+          city,
+          state,
+          zip_code,
+          household_size,
+          category,
+          items_needed,
+          urgency,
+          picture_url,
+          status
+          `
+        )
+        .order("created_at", { ascending: false });
 
-    setRows((data as RequestRow[]) || []);
-  }
+      if (loadError) {
+        setError(loadError.message);
+        setIsRefreshing(false);
+        return;
+      }
+
+      setRows((data as RequestRow[]) || []);
+      setLastRefreshedAt(new Date());
+      setIsRefreshing(false);
+    },
+    [supabase]
+  );
 
   useEffect(() => {
     async function checkSession() {
@@ -102,7 +115,37 @@ export default function AdminDashboard() {
     }
 
     checkSession();
-  }, [supabase]);
+  }, [loadRequests, supabase]);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      return;
+    }
+
+    const refreshVisibleDashboard = () => {
+      if (document.visibilityState === "visible") {
+        void loadRequests();
+      }
+    };
+
+    const intervalId = window.setInterval(
+      refreshVisibleDashboard,
+      30_000
+    );
+
+    document.addEventListener(
+      "visibilitychange",
+      refreshVisibleDashboard
+    );
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener(
+        "visibilitychange",
+        refreshVisibleDashboard
+      );
+    };
+  }, [loggedIn, loadRequests]);
 
   const duplicateMatchesByRequestId = useMemo(() => {
     const matchesById = new Map<string, DuplicateMatch[]>();
@@ -344,13 +387,60 @@ export default function AdminDashboard() {
           </span>
         </div>
 
-        <button
-          className="button secondary"
-          type="button"
-          onClick={logout}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-end",
+            gap: 8,
+          }}
         >
-          Sign Out
-        </button>
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+            }}
+          >
+            <button
+              className="button secondary"
+              type="button"
+              onClick={() => void loadRequests(true)}
+              disabled={isRefreshing}
+              style={{
+                opacity: isRefreshing ? 0.65 : 1,
+                cursor: isRefreshing ? "wait" : "pointer",
+              }}
+            >
+              {isRefreshing ? "Refreshing..." : "Refresh Now"}
+            </button>
+
+            <button
+              className="button secondary"
+              type="button"
+              onClick={logout}
+            >
+              Sign Out
+            </button>
+          </div>
+
+          <span
+            style={{
+              color: "#64748b",
+              fontSize: 12,
+              textAlign: "right",
+            }}
+          >
+            Auto-refreshes every 30 seconds
+            {lastRefreshedAt
+              ? ` · Last updated ${lastRefreshedAt.toLocaleTimeString(
+                  "en-US",
+                  { hour: "numeric", minute: "2-digit", second: "2-digit" }
+                )}`
+              : ""}
+          </span>
+        </div>
       </div>
 
       <div
