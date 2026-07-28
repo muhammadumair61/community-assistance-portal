@@ -707,6 +707,22 @@ export default function AdminDashboard() {
                           {request.city}, {request.state}{" "}
                           {request.zip_code}
                         </div>
+
+                        <a
+                          href={buildGoogleMapsUrl(request)}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            display: "inline-block",
+                            marginTop: 8,
+                            color: "#2563eb",
+                            fontSize: 13,
+                            fontWeight: 700,
+                            textDecoration: "none",
+                          }}
+                        >
+                          📍 Open in Google Maps
+                        </a>
                       </td>
 
                       <td>{request.household_size}</td>
@@ -1003,6 +1019,22 @@ function RequestDetails({
                   {request.city}, {request.state}{" "}
                   {request.zip_code}
                 </div>
+
+                <a
+                  href={buildGoogleMapsUrl(request)}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: "inline-block",
+                    marginTop: 12,
+                    color: "#2563eb",
+                    fontSize: 14,
+                    fontWeight: 700,
+                    textDecoration: "none",
+                  }}
+                >
+                  📍 Get Directions
+                </a>
               </>
             }
           />
@@ -1170,6 +1202,21 @@ function RequestDetails({
       </div>
     </div>
   );
+}
+
+function buildGoogleMapsUrl(request: RequestRow) {
+  const fullAddress = [
+    request.street_address,
+    request.city,
+    request.state,
+    request.zip_code,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    fullAddress
+  )}`;
 }
 
 function normalizePhone(phone: string) {
